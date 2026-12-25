@@ -16,6 +16,8 @@ function App() {
   const [language, setLanguage] = useState('javascript')
   const [tags, setTags] = useState('')
   const [fetching, setFetching] = useState(false)
+  const [search, setSearch] = useState('')
+const [filterLang, setFilterLang] = useState('all')
 
   // --- AUTH LISTENER ---
   useEffect(() => {
@@ -174,6 +176,14 @@ function App() {
   }
 
   // --- MAIN DASHBOARD ---
+    const filteredSnippets = snippets.filter((s) => {
+    const matchesSearch =
+      s.title.toLowerCase().includes(search.toLowerCase()) ||
+      s.code.toLowerCase().includes(search.toLowerCase()) ||
+      (s.tags && s.tags.toLowerCase().includes(search.toLowerCase()))
+    const matchesLang = filterLang === 'all' || s.language === filterLang
+    return matchesSearch && matchesLang
+  })
   return (
     <div className="min-h-screen bg-slate-900 text-white p-6">
       <div className="max-w-5xl mx-auto">
@@ -245,21 +255,53 @@ function App() {
         </div>
 
         {/* Snippet List */}
-        <h2 className="text-xl font-semibold mb-4 text-blue-300">Your Snippets ({snippets.length})</h2>
-        
+        <h2 className="text-xl font-semibold mb-4 text-blue-300">Your Snippets ({filteredSnippets.length})</h2>
+                {/* Search & Filter */}
+        <div className="flex flex-col md:flex-row gap-4 mb-6">
+          <input
+            type="text"
+            placeholder="Search snippets by title or code..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="flex-1 px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-blue-500"
+          />
+          <select
+            value={filterLang}
+            onChange={(e) => setFilterLang(e.target.value)}
+            className="px-4 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-blue-500"
+          >
+            <option value="all">All Languages</option>
+            <option value="javascript">JavaScript</option>
+            <option value="python">Python</option>
+            <option value="html">HTML</option>
+            <option value="css">CSS</option>
+            <option value="sql">SQL</option>
+            <option value="bash">Bash</option>
+          </select>
+        </div>
+
+
         {fetching ? (
           <p className="text-slate-400">Loading snippets...</p>
-        ) : snippets.length === 0 ? (
+        ) : filteredSnippets.length === 0 ? (
           <p className="text-slate-500">No snippets yet. Add your first one above! 👆</p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {snippets.map((snippet) => (
+            {filteredSnippets.map((snippet) => (
               <div
                 key={snippet.id}
                 className="bg-slate-800 p-5 rounded-xl border border-slate-700 flex flex-col"
               >
                 <div className="flex justify-between items-start mb-2">
                   <h3 className="font-bold text-lg text-white">{snippet.title}</h3>
+                 <button 
+                 onClick={() => {
+                  navigator.clipboard.writeText(snippet.code)
+                  alert('code copied to clipboard!')
+                 }}
+                 className="text-blue-400 hover:text-blue-300 text-sm mr-3">
+                  copy
+                 </button>
                   <button
                     onClick={() => handleDeleteSnippet(snippet.id)}
                     className="text-red-400 hover:text-red-300 text-sm"
@@ -290,4 +332,7 @@ function App() {
   )
 }
 
+
+
 export default App
+
