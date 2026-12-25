@@ -17,7 +17,8 @@ function App() {
   const [tags, setTags] = useState('')
   const [fetching, setFetching] = useState(false)
   const [search, setSearch] = useState('')
-const [filterLang, setFilterLang] = useState('all')
+  const [filterLang, setFilterLang] = useState('all')
+  const [editingId, setEditingId] = useState(null)
 
   // --- AUTH LISTENER ---
   useEffect(() => {
@@ -114,6 +115,45 @@ const [filterLang, setFilterLang] = useState('all')
     }
   }
 
+  // --- UPDATE SNIPPET ---
+  async function handleUpdateSnippet(id) {
+    const { error } = await supabase
+      .from('snippets')
+      .update({ title, code, language, tags })
+      .eq('id', id)
+
+    if (error) {
+      console.error('Error updating snippet:', error)
+      alert('Failed to update snippet: ' + error.message)
+    } else {
+      setEditingId(null)
+      setTitle('')
+      setCode('')
+      setLanguage('javascript')
+      setTags('')
+      fetchSnippets()
+    }
+  }
+
+  // --- START EDITING ---
+  function startEdit(snippet) {
+    setEditingId(snippet.id)
+    setTitle(snippet.title)
+    setCode(snippet.code)
+    setLanguage(snippet.language)
+    setTags(snippet.tags || '')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  // --- CANCEL EDITING ---
+  function cancelEdit() {
+    setEditingId(null)
+    setTitle('')
+    setCode('')
+    setLanguage('javascript')
+    setTags('')
+  }
+
   // --- AUTH SCREEN ---
   if (!session) {
     return (
@@ -175,8 +215,8 @@ const [filterLang, setFilterLang] = useState('all')
     )
   }
 
-  // --- MAIN DASHBOARD ---
-    const filteredSnippets = snippets.filter((s) => {
+  // --- FILTERED SNIPPETS ---
+  const filteredSnippets = snippets.filter((s) => {
     const matchesSearch =
       s.title.toLowerCase().includes(search.toLowerCase()) ||
       s.code.toLowerCase().includes(search.toLowerCase()) ||
@@ -184,6 +224,8 @@ const [filterLang, setFilterLang] = useState('all')
     const matchesLang = filterLang === 'all' || s.language === filterLang
     return matchesSearch && matchesLang
   })
+
+  // --- MAIN DASHBOARD ---
   return (
     <div className="min-h-screen bg-slate-900 text-white p-6">
       <div className="max-w-5xl mx-auto">
@@ -202,10 +244,19 @@ const [filterLang, setFilterLang] = useState('all')
           </button>
         </div>
 
-        {/* Create Snippet Form */}
+        {/* Create / Edit Snippet Form */}
         <div className="bg-slate-800 p-6 rounded-xl border border-slate-700 mb-8">
-          <h2 className="text-xl font-semibold mb-4 text-blue-300">+ Add New Snippet</h2>
-          <form onSubmit={handleCreateSnippet} className="space-y-4">
+          <h2 className="text-xl font-semibold mb-4 text-blue-300">
+            {editingId ? '✏️ Edit Snippet' : '+ Add New Snippet'}
+          </h2>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (editingId) handleUpdateSnippet(editingId)
+              else handleCreateSnippet(e)
+            }}
+            className="space-y-4"
+          >
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <input
                 type="text"
@@ -245,18 +296,27 @@ const [filterLang, setFilterLang] = useState('all')
               className="w-full px-4 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono text-sm focus:outline-none focus:border-blue-500"
             />
 
-            <button
-              type="submit"
-              className="bg-blue-500 hover:bg-blue-600 text-white font-semibold px-6 py-2 rounded-lg transition"
-            >
-              Save Snippet
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                className="bg-blue-500 hover:bg-blue-600 text-white font-semibold px-6 py-2 rounded-lg transition"
+              >
+                {editingId ? 'Update Snippet' : 'Save Snippet'}
+              </button>
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={cancelEdit}
+                  className="bg-slate-700 hover:bg-slate-600 text-white px-6 py-2 rounded-lg transition"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </form>
         </div>
 
-        {/* Snippet List */}
-        <h2 className="text-xl font-semibold mb-4 text-blue-300">Your Snippets ({filteredSnippets.length})</h2>
-                {/* Search & Filter */}
+        {/* Search & Filter */}
         <div className="flex flex-col md:flex-row gap-4 mb-6">
           <input
             type="text"
@@ -280,6 +340,10 @@ const [filterLang, setFilterLang] = useState('all')
           </select>
         </div>
 
+        {/* Snippet List */}
+        <h2 className="text-xl font-semibold mb-4 text-blue-300">
+          Your Snippets ({filteredSnippets.length})
+        </h2>
 
         {fetching ? (
           <p className="text-slate-400">Loading snippets...</p>
@@ -294,20 +358,29 @@ const [filterLang, setFilterLang] = useState('all')
               >
                 <div className="flex justify-between items-start mb-2">
                   <h3 className="font-bold text-lg text-white">{snippet.title}</h3>
-                 <button 
-                 onClick={() => {
-                  navigator.clipboard.writeText(snippet.code)
-                  alert('code copied to clipboard!')
-                 }}
-                 className="text-blue-400 hover:text-blue-300 text-sm mr-3">
-                  copy
-                 </button>
-                  <button
-                    onClick={() => handleDeleteSnippet(snippet.id)}
-                    className="text-red-400 hover:text-red-300 text-sm"
-                  >
-                    Delete
-                  </button>
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => startEdit(snippet)}
+                      className="text-yellow-400 hover:text-yellow-300 text-sm"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(snippet.code)
+                        alert('Code copied to clipboard!')
+                      }}
+                      className="text-blue-400 hover:text-blue-300 text-sm"
+                    >
+                      Copy
+                    </button>
+                    <button
+                      onClick={() => handleDeleteSnippet(snippet.id)}
+                      className="text-red-400 hover:text-red-300 text-sm"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </div>
                 <div className="flex gap-2 mb-3">
                   <span className="text-xs bg-blue-500/20 text-blue-300 px-2 py-1 rounded">
@@ -332,7 +405,4 @@ const [filterLang, setFilterLang] = useState('all')
   )
 }
 
-
-
 export default App
-
