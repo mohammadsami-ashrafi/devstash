@@ -9,6 +9,15 @@ function App() {
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
 
+  // --- SNIPPET STATES ---
+  const [snippets, setSnippets] = useState([])
+  const [title, setTitle] = useState('')
+  const [code, setCode] = useState('')
+  const [language, setLanguage] = useState('javascript')
+  const [tags, setTags] = useState('')
+  const [fetching, setFetching] = useState(false)
+
+  // --- AUTH LISTENER ---
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session)
@@ -21,6 +30,27 @@ function App() {
     return () => subscription.unsubscribe()
   }, [])
 
+  // --- FETCH SNIPPETS WHEN LOGGED IN ---
+  useEffect(() => {
+    if (session) fetchSnippets()
+  }, [session])
+
+  async function fetchSnippets() {
+    setFetching(true)
+    const { data, error } = await supabase
+      .from('snippets')
+      .select('*')
+      .order('created_at', { ascending: false })
+
+    if (error) {
+      console.error('Error fetching snippets:', error)
+    } else {
+      setSnippets(data || [])
+    }
+    setFetching(false)
+  }
+
+  // --- AUTH HANDLER ---
   async function handleAuth(e) {
     e.preventDefault()
     setLoading(true)
@@ -33,7 +63,7 @@ function App() {
     } else {
       const { error: signupError } = await supabase.auth.signUp({ email, password })
       error = signupError
-      if (!error) setMessage('Account created! You can now log in (or check your email for confirmation).')
+      if (!error) setMessage('Account created! You can now log in.')
     }
 
     if (error) setMessage(error.message)
@@ -42,6 +72,44 @@ function App() {
 
   async function handleLogout() {
     await supabase.auth.signOut()
+    setSnippets([])
+  }
+
+  // --- CREATE SNIPPET ---
+  async function handleCreateSnippet(e) {
+    e.preventDefault()
+    if (!title.trim() || !code.trim()) return
+
+    const { error } = await supabase.from('snippets').insert([
+      {
+        title,
+        code,
+        language,
+        tags,
+        user_id: session.user.id,
+      },
+    ])
+
+    if (error) {
+      console.error('Error creating snippet:', error)
+      alert('Failed to save snippet: ' + error.message)
+    } else {
+      setTitle('')
+      setCode('')
+      setLanguage('javascript')
+      setTags('')
+      fetchSnippets()
+    }
+  }
+
+  // --- DELETE SNIPPET ---
+  async function handleDeleteSnippet(id) {
+    const { error } = await supabase.from('snippets').delete().eq('id', id)
+    if (error) {
+      console.error('Error deleting snippet:', error)
+    } else {
+      fetchSnippets()
+    }
   }
 
   // --- AUTH SCREEN ---
@@ -66,7 +134,6 @@ function App() {
                 placeholder="you@example.com"
               />
             </div>
-
             <div>
               <label className="text-sm text-slate-300 block mb-1">Password</label>
               <input
@@ -106,12 +173,17 @@ function App() {
     )
   }
 
-  // --- LOGGED IN DASHBOARD PLACEHOLDER ---
+  // --- MAIN DASHBOARD ---
   return (
     <div className="min-h-screen bg-slate-900 text-white p-6">
-      <div className="max-w-4xl mx-auto">
+      <div className="max-w-5xl mx-auto">
+        
+        {/* Header */}
         <div className="flex justify-between items-center mb-8">
-          <h1 className="text-3xl font-bold text-blue-400">DevStash</h1>
+          <div>
+            <h1 className="text-3xl font-bold text-blue-400">DevStash</h1>
+            <p className="text-slate-400 text-sm">{session.user.email}</p>
+          </div>
           <button
             onClick={handleLogout}
             className="bg-slate-800 hover:bg-slate-700 px-4 py-2 rounded-lg text-sm border border-slate-700"
@@ -120,10 +192,99 @@ function App() {
           </button>
         </div>
 
-        <div className="bg-slate-800 p-6 rounded-xl border border-slate-700 text-center">
-          <p className="text-slate-300">You are logged in as: <strong>{session.user.email}</strong></p>
-          <p className="text-slate-500 text-sm mt-2">Next: We will build the snippet manager here!</p>
+        {/* Create Snippet Form */}
+        <div className="bg-slate-800 p-6 rounded-xl border border-slate-700 mb-8">
+          <h2 className="text-xl font-semibold mb-4 text-blue-300">+ Add New Snippet</h2>
+          <form onSubmit={handleCreateSnippet} className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <input
+                type="text"
+                placeholder="Snippet Title (e.g. Fetch API helper)"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                required
+                className="px-4 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-blue-500"
+              />
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                className="px-4 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-blue-500"
+              >
+                <option value="javascript">JavaScript</option>
+                <option value="python">Python</option>
+                <option value="html">HTML</option>
+                <option value="css">CSS</option>
+                <option value="sql">SQL</option>
+                <option value="bash">Bash</option>
+              </select>
+              <input
+                type="text"
+                placeholder="Tags (comma separated)"
+                value={tags}
+                onChange={(e) => setTags(e.target.value)}
+                className="px-4 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <textarea
+              placeholder="Paste your code here..."
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              rows={4}
+              required
+              className="w-full px-4 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white font-mono text-sm focus:outline-none focus:border-blue-500"
+            />
+
+            <button
+              type="submit"
+              className="bg-blue-500 hover:bg-blue-600 text-white font-semibold px-6 py-2 rounded-lg transition"
+            >
+              Save Snippet
+            </button>
+          </form>
         </div>
+
+        {/* Snippet List */}
+        <h2 className="text-xl font-semibold mb-4 text-blue-300">Your Snippets ({snippets.length})</h2>
+        
+        {fetching ? (
+          <p className="text-slate-400">Loading snippets...</p>
+        ) : snippets.length === 0 ? (
+          <p className="text-slate-500">No snippets yet. Add your first one above! 👆</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {snippets.map((snippet) => (
+              <div
+                key={snippet.id}
+                className="bg-slate-800 p-5 rounded-xl border border-slate-700 flex flex-col"
+              >
+                <div className="flex justify-between items-start mb-2">
+                  <h3 className="font-bold text-lg text-white">{snippet.title}</h3>
+                  <button
+                    onClick={() => handleDeleteSnippet(snippet.id)}
+                    className="text-red-400 hover:text-red-300 text-sm"
+                  >
+                    Delete
+                  </button>
+                </div>
+                <div className="flex gap-2 mb-3">
+                  <span className="text-xs bg-blue-500/20 text-blue-300 px-2 py-1 rounded">
+                    {snippet.language}
+                  </span>
+                  {snippet.tags && (
+                    <span className="text-xs bg-slate-700 text-slate-300 px-2 py-1 rounded">
+                      {snippet.tags}
+                    </span>
+                  )}
+                </div>
+                <pre className="bg-slate-900 p-3 rounded-lg text-sm text-green-300 overflow-x-auto font-mono flex-1">
+                  {snippet.code}
+                </pre>
+              </div>
+            ))}
+          </div>
+        )}
+
       </div>
     </div>
   )
